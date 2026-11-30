@@ -52,7 +52,7 @@
       [fieldKeys]="resourceFieldKeys"
       [properties]="properties"
       title="Resource common fields"
-      (propertiesChange)="properties = $event"
+      (propertiesChange)="onResourcePropertiesChange($event)"
     ></europeana-dcat-resource-properties>
 
     <fieldset class="fieldset w-lg bg-base-200 border border-base-300 p-4 rounded-box">
@@ -74,7 +74,7 @@
       <lib-json-object-input
         [object]="properties"
         [excludeKeys]="propertiesExcludeKeys"
-        (objectChange)="properties = $event"
+        (objectChange)="onJsonObjectPropertiesChange($event)"
       >
       </lib-json-object-input>
     </fieldset>
@@ -83,8 +83,8 @@
       <legend class="fieldset-legend text-sm">Private Properties</legend>
       <lib-json-object-input
         [object]="privateProperties"
-        [excludeKeys]="['@context']"
-        (objectChange)="privateProperties = $event"
+        [excludeKeys]="privateExcludeKeys"
+        (objectChange)="onPrivatePropertiesChange($event)"
       >
       </lib-json-object-input>
     </fieldset>

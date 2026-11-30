@@ -177,9 +177,7 @@ export class EuropeanaDcatResourcePropertiesComponent implements OnInit, OnChang
    */
   private fieldsToProperties(): Record<string, JsonValue> {
     const owned = new Set(dcatOwnedKeys(this.activeFields).map(k => k.toLowerCase()));
-    const rest = Object.fromEntries(
-      Object.entries(this.properties ?? {}).filter(([k]) => !owned.has(k.toLowerCase())),
-    );
+    const rest = Object.fromEntries(Object.entries(this.properties ?? {}).filter(([k]) => !owned.has(k.toLowerCase())));
 
     for (const field of this.activeFields) {
       const raw = this.fieldsForm.get(field.key)?.value;
