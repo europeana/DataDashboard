@@ -190,5 +190,32 @@ describe('EuropeanaDcatResourcePropertiesComponent', () => {
       expect(component.fieldsForm.get('title')?.value).toBe('External Update');
       expect(emitSpy).not.toHaveBeenCalled();
     });
+
+    it('should rebuild fieldsForm when fieldKeys input changes via ngOnChanges', () => {
+      component.fieldKeys = ['title'];
+      component.ngOnChanges({
+        fieldKeys: new SimpleChange(undefined, ['title'], false),
+      });
+
+      expect(Object.keys(component.fieldsForm.controls)).toEqual(['title']);
+      expect(component.fieldsForm.get('title')?.value).toBe('Alias Title');
+    });
+
+    it('should return field placeholder or empty string from fieldPlaceholder()', () => {
+      expect(component.fieldPlaceholder(sampleFields[0])).toBe('Enter dataset title');
+      expect(component.fieldPlaceholder(sampleFields[2])).toBe('');
+    });
+
+    it('should format number and boolean values via toInputString and ignore non-primitives', () => {
+      component.properties = {
+        title: 42 as unknown as JsonValue,
+        description: true as unknown as JsonValue,
+      };
+      component.ngOnInit();
+
+      expect(component.fieldsForm.get('title')?.value).toBe('42');
+      expect(component.fieldsForm.get('description')?.value).toBe('true');
+    });
+
   });
 });

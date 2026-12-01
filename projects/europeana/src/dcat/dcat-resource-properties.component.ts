@@ -65,6 +65,7 @@ export class EuropeanaDcatResourcePropertiesComponent implements OnInit, OnChang
     value: new FormControl('', Validators.required),
   });
 
+  /** Active field catalog: from `fieldKeys` or `fields`. */
   activeFields: readonly DcatField[] = DCAT_FIELDS;
 
   private syncFieldCatalog(): void {
@@ -176,6 +177,7 @@ export class EuropeanaDcatResourcePropertiesComponent implements OnInit, OnChang
    * Preserves non-owned keys and reuses existing alias keys when present.
    */
   private fieldsToProperties(): Record<string, JsonValue> {
+    // Keys owned by the configured field catalog (stripped before re-adding active form values)
     const owned = new Set(dcatOwnedKeys(this.activeFields).map(k => k.toLowerCase()));
     const rest = Object.fromEntries(Object.entries(this.properties ?? {}).filter(([k]) => !owned.has(k.toLowerCase())));
 

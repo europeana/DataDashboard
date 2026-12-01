@@ -89,6 +89,12 @@
       </lib-json-object-input>
     </fieldset>
 
+    <europeana-dcat-distributions
+      class="w-lg block"
+      [distributions]="distributions"
+      (distributionsChange)="distributions = $event"
+    ></europeana-dcat-distributions>
+
     <europeana-dcat-resource-properties
       class="w-lg block"
       layout="properties"

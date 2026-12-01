@@ -1,6 +1,12 @@
 import { inject, Injectable } from '@angular/core';
 import { AssetService } from '@eclipse-edc/dashboard-core/assets';
 import { AssetInput, compact, IdResponse } from '@think-it-labs/edc-connector-client';
+import {
+  Asset as DspAsset,
+  AssetInput as DspAssetInput,
+  EdcConnectorClient as DspConnectorClient,
+} from '@europeana/dsp-connector-client';
+
 import { firstValueFrom } from 'rxjs';
 import { DashboardStateService, EdcConfig } from '@eclipse-edc/dashboard-core';
 import { HttpClient, HttpHeaders } from '@angular/common/http';
@@ -15,6 +21,7 @@ const EDC_VOCAB = 'https://w3id.org/edc/v0.0.1/ns/';
  * Plain keys like `description` stay under `@vocab` and do not pull these in.
  */
 const SCHEMA_NAMESPACES: Readonly<Record<string, string>> = {
+  edc: EDC_VOCAB,
   dcat: 'https://www.w3.org/ns/dcat/',
   dct: 'https://purl.org/dc/terms/',
   dcterms: 'https://purl.org/dc/terms/',
@@ -65,7 +72,6 @@ export class EuropeanaAssetService extends AssetService{
   private readonly state = inject(DashboardStateService);
   private readonly http = inject(HttpClient);
 
-
   public override async createAsset(assetInput: AssetInput): Promise<IdResponse> {
     const config = await this.requireCurrentConfig();
     try {
@@ -78,6 +84,7 @@ export class EuropeanaAssetService extends AssetService{
       throw this.toError(err);
     }
   }
+
   public override async updateAsset(assetInput: AssetInput): Promise<void> {
     const config = await this.requireCurrentConfig();
     try {
@@ -191,7 +198,16 @@ export class EuropeanaAssetService extends AssetService{
 
   private buildContext(assetInput: AssetInput): Record<string, string> {
     const context: Record<string, string> = { '@vocab': EDC_VOCAB };
-    for (const prefix of this.collectSchemaPrefixes(assetInput)) {
+    const prefixes = this.collectSchemaPrefixes(assetInput);
+
+    const distributions = (assetInput as unknown as DspAssetInput).distribution;
+    if (Array.isArray(distributions) && distributions.length > 0) {
+      prefixes.add('edc');
+      prefixes.add('dcat');
+      context['distribution'] = 'dcat:distribution';
+    }
+
+    for (const prefix of prefixes) {
       const namespace = SCHEMA_NAMESPACES[prefix];
       if (namespace) {
         context[prefix] = namespace;
@@ -205,6 +221,17 @@ export class EuropeanaAssetService extends AssetService{
     const found = new Set<string>();
     const address = assetInput.dataAddress as { properties?: Record<string, unknown> } | undefined;
     const maps: unknown[] = [assetInput.properties, assetInput.privateProperties, address?.properties];
+    const distributions = (assetInput as unknown as DspAssetInput).distribution;
+
+    if (Array.isArray(distributions)) {
+      for (const dist of distributions) {
+        if (dist?.properties && typeof dist.properties === 'object') {
+          for (const key of Object.keys(dist.properties)) {
+            this.addSchemaPrefixesFromKey(key, found);
+          }
+        }
+      }
+    }
 
     for (const map of maps) {
       if (!map || typeof map !== 'object' || Array.isArray(map)) {
@@ -248,6 +275,28 @@ export class EuropeanaAssetService extends AssetService{
 
   private toError(err: unknown): Error {
     return err instanceof Error ? err : new Error('Asset request failed.');
+  }
+
+  private async getDspClient(): Promise<DspConnectorClient> {
+    const config = await this.requireCurrentConfig();
+    const builder = new DspConnectorClient.Builder()
+      .managementUrl(this.managementBase(config))
+      .managementApiVersion('v3');
+
+    const httpHeaders = this.headers(config);
+    for (const key of httpHeaders.keys()) {
+      const value = httpHeaders.get(key);
+      if (value && key.toLowerCase() !== 'content-type') {
+        builder.authorization(key, value);
+      }
+    }
+    return builder.build();
+  }
+
+  /** Fetches the raw compacted Asset (including `asset.distribution`) via @europeana/dsp-connector-client. */
+  public async getDspAsset(id: string): Promise<DspAsset> {
+    const client = await this.getDspClient();
+    return client.management.assets.get(id);
   }
 
   // private toError(err: unknown): Error {
