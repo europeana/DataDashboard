@@ -66,13 +66,10 @@ export class EuropeanaDcatResourcePropertiesComponent implements OnInit, OnChang
   });
 
   /** Active field catalog: from `fieldKeys` or `fields`. */
-  get activeFields(): readonly DcatField[] {
-    return this.fieldKeys?.length ? dcatFormFields(...this.fieldKeys) : this.fields;
-  }
+  activeFields: readonly DcatField[] = DCAT_FIELDS;
 
-  /** Keys owned by the configured field catalog (used to hide them from free-form tables). */
-  get dcatExcludeKeys(): string[] {
-    return dcatOwnedKeys(this.activeFields);
+  private syncFieldCatalog(): void {
+    this.activeFields = this.fieldKeys?.length ? dcatFormFields(...this.fieldKeys) : this.fields;
   }
 
   /** Whether the current properties map has any entries. */
@@ -103,13 +100,17 @@ export class EuropeanaDcatResourcePropertiesComponent implements OnInit, OnChang
 
   /** Builds the fields form and emits property updates when layout is `fields`. */
   ngOnInit(): void {
+    this.syncFieldCatalog();
     this.buildFieldsForm();
   }
 
   /** Reloads labeled inputs when properties / field catalog inputs change. */
   ngOnChanges(changes: SimpleChanges): void {
-    if ((changes['fieldKeys'] || changes['fields']) && this.fieldsForm) {
-      this.buildFieldsForm();
+    if (changes['fieldKeys'] || changes['fields']) {
+      this.syncFieldCatalog();
+      if (this.fieldsForm) {
+        this.buildFieldsForm();
+      }
       return;
     }
     if (changes['properties'] && this.fieldsForm && !changes['properties'].firstChange) {
@@ -176,10 +177,9 @@ export class EuropeanaDcatResourcePropertiesComponent implements OnInit, OnChang
    * Preserves non-owned keys and reuses existing alias keys when present.
    */
   private fieldsToProperties(): Record<string, JsonValue> {
+    // Keys owned by the configured field catalog (stripped before re-adding active form values)
     const owned = new Set(dcatOwnedKeys(this.activeFields).map(k => k.toLowerCase()));
-    const rest = Object.fromEntries(
-      Object.entries(this.properties ?? {}).filter(([k]) => !owned.has(k.toLowerCase())),
-    );
+    const rest = Object.fromEntries(Object.entries(this.properties ?? {}).filter(([k]) => !owned.has(k.toLowerCase())));
 
     for (const field of this.activeFields) {
       const raw = this.fieldsForm.get(field.key)?.value;
