@@ -1,7 +1,8 @@
 import {
   PolicyViewComponent
 } from '@eclipse-edc/dashboard-core/policies';
-import { IdResponse, PolicyDefinition } from '@think-it-labs/edc-connector-client';
+import { IdResponse } from '@europeana/dsp-connector-client';
+import { CorePolicyDefinition } from '../dashboard-core-types';
 import { EuropeanaPolicyCreateComponent } from './europeana-policy-create.component';
 import { EuropeanaPolicyCardComponent } from './europeana-policy-card.component';
 import { Component } from '@angular/core';
@@ -11,7 +12,6 @@ import {
   ItemCountSelectorComponent,
   PaginationComponent
 } from '@eclipse-edc/dashboard-core';
-
 
 @Component({
   selector: 'europeana-policy-view',
@@ -47,7 +47,7 @@ export class EuropeanaPolicyViewComponent extends PolicyViewComponent{
    * opens the model of 'EuropeanaPolicyCreateComponent' instead of 'PolicyCreateComponent'
    * @param policyDefinition
    */
-  override async editPolicy(policyDefinition: PolicyDefinition) {
+  override async editPolicy(policyDefinition: CorePolicyDefinition) {
     const callbacks = {
       updated: () => {
         this.modalAndAlertService.closeModal();
@@ -62,5 +62,4 @@ export class EuropeanaPolicyViewComponent extends PolicyViewComponent{
     };
     this.modalAndAlertService.openModal(EuropeanaPolicyCreateComponent, { policyDefinition: policyDefinition }, callbacks);
   }
-
 }

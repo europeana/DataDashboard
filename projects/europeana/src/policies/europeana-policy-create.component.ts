@@ -1,13 +1,16 @@
-import { PolicyCreateComponent } from '@eclipse-edc/dashboard-core/policies';
-import { JsonValue } from '@angular-devkit/core';
-import { compact } from '@think-it-labs/edc-connector-client';
-import { EuropeanaPolicyDefinitionInput } from './europeana-policy-definition-input';
-import { Component } from '@angular/core';
-import { ReactiveFormsModule } from '@angular/forms';
-import { AlertComponent, JsonObjectInputComponent } from '@eclipse-edc/dashboard-core';
 import { NgClass } from '@angular/common';
+import { Component } from '@angular/core';
+import { JsonValue } from '@angular-devkit/core';
+import { ReactiveFormsModule } from '@angular/forms';
+
+import { AlertComponent, JsonObjectInputComponent } from '@eclipse-edc/dashboard-core';
+import { PolicyCreateComponent } from '@eclipse-edc/dashboard-core/policies';
+
 import { dcatFormFields, dcatOwnedKeys, EuropeanaDcatResourcePropertiesComponent } from '../dcat';
+import { compact } from '../jsonld/compact-node';
 import { withLocalKeys } from '../jsonld/optional-local-value';
+
+import { EuropeanaPolicyDefinitionInput } from './europeana-policy-definition-input';
 
 @Component({
   selector: 'europeana-policy-create',
@@ -115,7 +118,7 @@ export class EuropeanaPolicyCreateComponent extends PolicyCreateComponent {
 
   private async loadPublicProperties(): Promise<Record<string, JsonValue>> {
     const props = this.policyDefinition!.nested('edc', 'properties');
-    const compacted = (await compact(props)) as Record<string, JsonValue>;
+    const compacted = await compact(props);
     // Strip IRI / CURIE prefixes for form display (e.g. dct:description → description)
     return withLocalKeys(compacted) as Record<string, JsonValue>;
   }
@@ -138,7 +141,7 @@ export class EuropeanaPolicyCreateComponent extends PolicyCreateComponent {
 
   private async loadPrivateProperties(): Promise<Record<string, JsonValue>> {
     const props = this.policyDefinition!.nested('edc', 'privateProperties');
-    const compacted = (await compact(props)) as Record<string, JsonValue>;
+    const compacted = await compact(props);
     return withLocalKeys(compacted) as Record<string, JsonValue>;
   }
 

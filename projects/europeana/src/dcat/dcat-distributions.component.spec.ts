@@ -26,8 +26,9 @@ describe('EuropeanaDcatDistributionsComponent', () => {
     expect(component.distributions).toEqual([]);
   });
 
-  it('should resolve distributionLabel from properties.title, then @id, then index fallback', () => {
+  it('should resolve distributionLabel from properties.title, then edc:title, then @id, then index fallback', () => {
     expect(component.distributionLabel({ '@id': 'xml', properties: { title: 'RDF/XML' } }, 0)).toBe('RDF/XML');
+    expect(component.distributionLabel({ '@id': 'ttl', properties: { 'edc:title': 'Turtle' } }, 1)).toBe('Turtle');
     expect(component.distributionLabel({ '@id': 'ttl' }, 1)).toBe('ttl');
     expect(component.distributionLabel({}, 2)).toBe('Distribution 3');
   });
@@ -42,6 +43,18 @@ describe('EuropeanaDcatDistributionsComponent', () => {
     expect(component.duplicateId).toBe(false);
   });
 
+  it('should normalize shorthand MIME types to IANA URIs while preserving full URLs', () => {
+    expect(component.normalizeMediaTypeUri('application/rdf+xml')).toBe(
+      'https://www.iana.org/assignments/media-types/application/rdf+xml'
+    );
+    expect(component.normalizeMediaTypeUri('/application/zip')).toBe(
+      'https://www.iana.org/assignments/media-types/application/zip'
+    );
+    expect(component.normalizeMediaTypeUri('https://iana.org')).toBe(
+      'https://iana.org',
+    );
+  });
+
   it('should emit updated array when adding a valid distribution and reset the form', () => {
     const emitSpy = vi.spyOn(component.distributionsChange, 'emit');
 
@@ -50,6 +63,12 @@ describe('EuropeanaDcatDistributionsComponent', () => {
       title: 'RDF/XML ZIP distribution',
       description: 'Metadata archive',
       mediaType: 'application/rdf+xml',
+      packagingFormat: 'application/zip',
+      compressionFormat: '',
+      byteSize: 7707570,
+      license: 'https://creativecommons.org',
+      conformsTo: 'http://europeana.eu',
+      modified: '2026-06-20T17:54:13.219Z',
       baseUrl: 'https://europeana.eu',
     });
 
@@ -57,12 +76,17 @@ describe('EuropeanaDcatDistributionsComponent', () => {
 
     expect(emitSpy).toHaveBeenCalledWith([
       {
-        '@type': 'dcat:Distribution',
+        '@type': 'Distribution',
         '@id': 'xml',
         properties: {
           title: 'RDF/XML ZIP distribution',
           description: 'Metadata archive',
-          'dcat:mediaType': 'application/rdf+xml',
+          mediaType: 'https://www.iana.org/assignments/media-types/application/rdf+xml',
+          packagingFormat: 'https://www.iana.org/assignments/media-types/application/zip',
+          byteSize: 7707570,
+          license: 'https://creativecommons.org',
+          conformsTo: 'http://europeana.eu',
+          modified: '2026-06-20T17:54:13.219Z',
         },
         dataAddress: {
           '@type': 'DataAddress',
@@ -72,11 +96,18 @@ describe('EuropeanaDcatDistributionsComponent', () => {
         },
       },
     ]);
+
     expect(component.addForm.value).toEqual({
       id: null,
       title: null,
       description: null,
       mediaType: null,
+      packagingFormat: null,
+      compressionFormat: null,
+      byteSize: null,
+      license: null,
+      conformsTo: null,
+      modified: null,
       baseUrl: null,
     });
   });
@@ -85,11 +116,9 @@ describe('EuropeanaDcatDistributionsComponent', () => {
     const emitSpy = vi.spyOn(component.distributionsChange, 'emit');
     component.distributions = [{ '@id': 'xml' }];
 
-    component.addForm.setValue({
+    component.addForm.patchValue({
       id: 'XML',
       title: 'Duplicate',
-      description: '',
-      mediaType: '',
       baseUrl: 'https://example.org',
     });
     component.addDistribution();

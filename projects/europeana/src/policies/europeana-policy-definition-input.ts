@@ -1,12 +1,13 @@
-import { PolicyDefinitionInput } from '@think-it-labs/edc-connector-client';
+import { PolicyDefinitionInput } from '@europeana/dsp-connector-client';
 import { JsonValue } from '@angular-devkit/core';
+import { CorePolicy } from '../dashboard-core-types';
 
 /**
- * Extend the interface 'PolicyDefinitionInput' [from library '@think-it-labs/edc-connector-client']
- *  to add public / private property maps.
+ * Extend 'PolicyDefinitionInput' to add public / private property maps.
  * Name / description are sent inside `properties`, not as top-level fields.
  */
-export interface EuropeanaPolicyDefinitionInput extends PolicyDefinitionInput {
+export interface EuropeanaPolicyDefinitionInput extends Omit<PolicyDefinitionInput, 'policy'> {
+  policy: CorePolicy;
   properties?: Record<string, JsonValue>;
   privateProperties?: Record<string, JsonValue>;
 }

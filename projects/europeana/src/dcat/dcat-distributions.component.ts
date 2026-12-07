@@ -3,6 +3,8 @@ import { FormControl, FormGroup, ReactiveFormsModule, Validators } from '@angula
 import { JsonValue } from '@angular-devkit/core';
 import { AssetDistribution } from '@europeana/dsp-connector-client';
 
+const IANA_MEDIA_TYPE_BASE = 'https://www.iana.org/assignments/media-types/';
+
 /**
  * Pluggable DCAT distributions editor for `asset.distribution`.
  * Renders existing distributions with delete actions and an inline form to append new entries.
@@ -23,6 +25,12 @@ export class EuropeanaDcatDistributionsComponent {
     title: new FormControl('', Validators.required),
     description: new FormControl(''),
     mediaType: new FormControl(''),
+    packagingFormat: new FormControl(''),
+    compressionFormat: new FormControl(''),
+    byteSize: new FormControl<number | null>(null),
+    license: new FormControl(''),
+    conformsTo: new FormControl(''),
+    modified: new FormControl(''),
     baseUrl: new FormControl('', Validators.required),
   });
 
@@ -41,13 +49,35 @@ export class EuropeanaDcatDistributionsComponent {
     return dist['@id'] || `Distribution ${index + 1}`;
   }
 
-  /** Appends a new `dcat:Distribution` entry and resets the inline form. */
+  /** Normalizes shorthand MIME types (e.g. `application/zip`) to full IANA URIs for `@type: "@id"`. */
+  normalizeMediaTypeUri(value: string): string {
+    const trimmed = value.trim();
+    if (/^https?:\/\//i.test(trimmed)) {
+      return trimmed;
+    }
+    return `${IANA_MEDIA_TYPE_BASE}${trimmed.replace(/^\/+/, '')}`;
+  }
+
+  /** Appends a new `Distribution` entry and resets the inline form. */
   addDistribution(): void {
     if (!this.addForm.valid || this.duplicateId) {
       return;
     }
 
-    const { id, title, description, mediaType, baseUrl } = this.addForm.value;
+    const {
+      id,
+      title,
+      description,
+      mediaType,
+      packagingFormat,
+      compressionFormat,
+      byteSize,
+      license,
+      conformsTo,
+      modified,
+      baseUrl,
+    } = this.addForm.value;
+
     const properties: Record<string, JsonValue> = {
       title: title!.trim(),
     };
@@ -55,11 +85,29 @@ export class EuropeanaDcatDistributionsComponent {
       properties['description'] = description.trim();
     }
     if (mediaType?.trim()) {
-      properties['dcat:mediaType'] = mediaType.trim();
+      properties['mediaType'] = this.normalizeMediaTypeUri(mediaType);
+    }
+    if (packagingFormat?.trim()) {
+      properties['packagingFormat'] = this.normalizeMediaTypeUri(packagingFormat);
+    }
+    if (compressionFormat?.trim()) {
+      properties['compressionFormat'] = this.normalizeMediaTypeUri(compressionFormat);
+    }
+    if (byteSize !== null && byteSize !== undefined && !Number.isNaN(Number(byteSize))) {
+      properties['byteSize'] = Number(byteSize);
+    }
+    if (license?.trim()) {
+      properties['license'] = license.trim();
+    }
+    if (conformsTo?.trim()) {
+      properties['conformsTo'] = conformsTo.trim();
+    }
+    if (modified?.trim()) {
+      properties['modified'] = modified.trim();
     }
 
     const entry: AssetDistribution = {
-      '@type': 'dcat:Distribution',
+      '@type': 'Distribution',
       '@id': id!.trim(),
       properties,
       dataAddress: {

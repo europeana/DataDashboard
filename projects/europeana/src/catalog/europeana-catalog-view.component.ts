@@ -13,13 +13,9 @@ import {
   CatalogViewComponent,
   NegotiationProgressComponent,
 } from '@eclipse-edc/dashboard-core/catalog';
-import {
-  IdResponse,
-  Dataset
-} from '@think-it-labs/edc-connector-client';
+import { IdResponse } from '@europeana/dsp-connector-client';
 import { EuropeanaCatalogCardComponent } from './europeana-catalog-card.component';
 import { EuropeanaContractNegotiationComponent } from './europeana-contract-negotiation.component';
-import { ConsoleLogger } from '@angular/compiler-cli';
 
 @Component({
   selector: 'europeana-catalog-view',
@@ -95,7 +91,7 @@ export class EuropeanaCatalogViewComponent extends CatalogViewComponent {
    * @return {boolean} Returns true if the dataset contains any matching property keys or values,
    *                   excluding keys named '@id'; otherwise, false.
    */
-  private matchesDatasetProperties(dataset: Dataset, searchText: string): boolean {
+  private matchesDatasetProperties(dataset: CatalogDataset['dataset'], searchText: string): boolean {
     return Object.entries(dataset).some(([key, value]) => {
       if (this.excludedProperties.includes(key)) {
         return false;

@@ -1,6 +1,5 @@
 import { Component } from '@angular/core';
 import { AsyncPipe } from '@angular/common';
-import { ContractDefinition, IdResponse } from '@think-it-labs/edc-connector-client';
 import {
   FilterInputComponent,
   ItemCountSelectorComponent,
@@ -9,6 +8,7 @@ import {
 import {
   ContractDefinitionsViewComponent,
 } from '@eclipse-edc/dashboard-core/contract-definitions';
+import { ContractDefinition, IdResponse } from '@europeana/dsp-connector-client';
 import { EuropeanaContractDefinitionCreateComponent } from './europeana-contract-definition-create.component';
 import { EuropeanaContractDefinitionCardComponent } from './europeana-contract-definition-card.component';
 
