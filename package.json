@@ -94,5 +94,13 @@
       "uuid": "^11.1.1"
     },
     "webpack-dev-server": "5.2.4"
+  },
+  "allowScripts": {
+    "@parcel/watcher@2.5.6": true,
+    "cypress@15.16.0": true,
+    "esbuild@0.27.3": true,
+    "lmdb@3.5.1": true,
+    "msgpackr-extract@3.0.4": true,
+    "ngx-float-ui@21.0.1": true
   }
 }
