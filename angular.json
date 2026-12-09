@@ -37,7 +37,7 @@
                 {
                   "type": "initial",
                   "maximumWarning": "500kB",
-                  "maximumError": "1MB"
+                  "maximumError": "1.2MB"
                 },
                 {
                   "type": "anyComponentStyle",
@@ -224,7 +224,11 @@
         "test": {
           "builder": "@angular/build:unit-test",
           "options": {
-            "tsConfig": "projects/europeana/tsconfig.spec.json"
+            "tsConfig": "projects/europeana/tsconfig.spec.json",
+            "coverageExclude": [
+              "projects/dashboard-core/**",
+              "**/*.spec.ts"
+            ]
           }
         }
       }

@@ -50,9 +50,9 @@
       class="w-lg block"
       layout="fields"
       [fieldKeys]="resourceFieldKeys"
-      [properties]="properties"
+      [properties]="initialProperties"
       title="Resource common fields"
-      (propertiesChange)="properties = $event"
+      (propertiesChange)="onResourcePropertiesChange($event)"
     ></europeana-dcat-resource-properties>
 
     <fieldset class="fieldset w-lg bg-base-200 border border-base-300 p-4 rounded-box">
@@ -70,11 +70,10 @@
   <div class="flex flex-col [&_>*]:mb-4 [&_>*]:last:mb-0">
     <fieldset class="fieldset w-lg bg-base-200 border border-base-300 p-4 rounded-box">
       <legend class="fieldset-legend text-sm">Properties</legend>
-      <!-- EDITED: excludeKeys includes DCAT keys via propertiesExcludeKeys -->
       <lib-json-object-input
-        [object]="properties"
+        [object]="initialProperties"
         [excludeKeys]="propertiesExcludeKeys"
-        (objectChange)="properties = $event"
+        (objectChange)="onJsonObjectPropertiesChange($event)"
       >
       </lib-json-object-input>
     </fieldset>
@@ -82,13 +81,20 @@
     <fieldset class="fieldset w-lg bg-base-200 border border-base-300 p-4 rounded-box">
       <legend class="fieldset-legend text-sm">Private Properties</legend>
       <lib-json-object-input
-        [object]="privateProperties"
-        [excludeKeys]="['@context']"
-        (objectChange)="privateProperties = $event"
+        [object]="initialPrivateProperties"
+        [excludeKeys]="privateExcludeKeys"
+        (objectChange)="onPrivatePropertiesChange($event)"
       >
       </lib-json-object-input>
     </fieldset>
 
+    <europeana-dcat-distributions
+      class="w-lg block"
+      [distributions]="distributions"
+      (distributionsChange)="distributions = $event"
+    ></europeana-dcat-distributions>
+
+    <!--
     <europeana-dcat-resource-properties
       class="w-lg block"
       layout="properties"
@@ -98,6 +104,7 @@
       hint="Enter keys as N.propertyName (e.g. 1.title, 2.mediaType). Stored as distribution.N.propertyName on dataAddress.properties."
       (propertiesChange)="onDataAddressPropertiesChange($event)"
     ></europeana-dcat-resource-properties>
+    -->
   </div>
 
   <div class="2xl:col-span-2 flex flex-col items-center">

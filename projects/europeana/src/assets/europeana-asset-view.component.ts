@@ -8,7 +8,10 @@ import {
   ItemCountSelectorComponent,
   PaginationComponent
 } from '@eclipse-edc/dashboard-core';
-import { Asset, IdResponse } from '@think-it-labs/edc-connector-client';
+import { Asset, IdResponse } from '@europeana/dsp-connector-client';
+
+type CoreAsset = Parameters<AssetViewComponent['editAsset']>[0];
+
 import { EuropeanaAssetCreateComponent } from './europeana-asset-create.component';
 import { EuropeanaAssetCardComponent } from './europeana-asset-card.component';
 
@@ -45,14 +48,18 @@ export class EuropeanaAssetViewComponent extends AssetViewComponent{
   /**
    * Edit asset should  open  the 'EuropeanaAssetCreateComponent'
    */
-  override editAsset(asset: Asset) {
-    const callbacks = {
-      updated: () => {
-        this.modalAndAlertService.closeModal();
-        this.modalAndAlertService.showAlert(`Asset with ID '${asset.id}'`, 'updated successfully', 'success', 5);
-        this.fetchAssets();
-      },
-    };
-    this.modalAndAlertService.openModal(EuropeanaAssetCreateComponent, { asset: asset }, callbacks);
-  }
+   override editAsset(asset: CoreAsset) {
+     const callbacks = {
+       updated: () => {
+         this.modalAndAlertService.closeModal();
+         this.modalAndAlertService.showAlert(`Asset with ID '${asset.id}'`, 'updated successfully', 'success', 5);
+         this.fetchAssets();
+       },
+     };
+     this.modalAndAlertService.openModal(
+       EuropeanaAssetCreateComponent,
+       { asset: asset as unknown as Asset },
+       callbacks,
+     );
+   }
 }

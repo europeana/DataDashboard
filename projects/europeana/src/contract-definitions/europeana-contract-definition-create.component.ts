@@ -1,9 +1,15 @@
 import { Component } from '@angular/core';
 import { AsyncPipe, NgClass } from '@angular/common';
 import { FormsModule, ReactiveFormsModule } from '@angular/forms';
-import { PolicyDefinition } from '@think-it-labs/edc-connector-client';
 import { AlertComponent, MultiselectWithSearchComponent } from '@eclipse-edc/dashboard-core';
 import { ContractDefinitionCreateComponent } from '@eclipse-edc/dashboard-core/contract-definitions';
+import { CorePolicyDefinition } from '../dashboard-core-types';
+
+interface PolicySummary {
+  id: string;
+  optionalValue<T = unknown>(prefix: string, name: string): T | undefined;
+  nested?(prefix: string, name: string): unknown;
+}
 
 @Component({
   selector: 'europeana-contract-definition-create',
@@ -64,7 +70,7 @@ export class EuropeanaContractDefinitionCreateComponent extends ContractDefiniti
    * Same lookup as the Europeana policy form: `edc:name` on the definition;
    * otherwise the policy ID.
    */
-  policyLabel(policy: PolicyDefinition): string {
+  policyLabel(policy: CorePolicyDefinition): string {
     const fromDefinition = policy.optionalValue<string>('edc', 'name');
     if (typeof fromDefinition === 'string' && fromDefinition.trim()) {
       return fromDefinition.trim();

@@ -12,14 +12,23 @@ import { optionalLocalValue } from '../jsonld/optional-local-value';
 export class EuropeanaAssetCardComponent extends AssetCardComponent {
   /** Card title: name → title → asset id. */
   override get cardTitle(): string {
-    return this.read('name') ?? this.read('title') ?? this.asset?.id ?? '';
+    return (
+      this.read('name') ??
+      this.read('title') ??
+      this.asset?.['@id'] ??
+      this.asset?.id ??
+      ''
+    );
   }
 
   private read(key: string): string | undefined {
-    const fromEdc = this.asset?.properties?.optionalValue<string>('edc', key);
+    const props = this.asset?.properties as
+      | (Record<string, unknown> & { optionalValue?: <T>(ns: string, k: string) => T | undefined })
+      | undefined;
+    const fromEdc = props?.optionalValue?.<string>('edc', key);
     if (typeof fromEdc === 'string' && fromEdc.trim()) {
       return fromEdc.trim();
     }
-    return optionalLocalValue(this.asset?.properties as Record<string, unknown> | undefined, key);
+    return optionalLocalValue(props, key);
   }
 }

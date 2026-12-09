@@ -4,7 +4,7 @@ import { FormsModule } from '@angular/forms';
 import { AlertComponent, JsonObjectTableComponent } from '@eclipse-edc/dashboard-core';
 import { ContractNegotiationComponent } from '@eclipse-edc/dashboard-core/catalog';
 import { JsonValue } from '@angular-devkit/core';
-import { Policy } from '@think-it-labs/edc-connector-client/dist/src/entities/policy';
+
 import { optionalLocalValue, withLocalKeys } from '../jsonld/optional-local-value';
 
 @Component({
@@ -70,7 +70,7 @@ export class EuropeanaContractNegotiationComponent extends ContractNegotiationCo
   }
 
   /** Reads name/title/description on hasPolicy. Offers are plain objects (no optionalValue). */
-  private readPolicyString(policy: Policy, key: string): string | undefined {
+  private readPolicyString(policy: object, key: string): string | undefined {
     return optionalLocalValue(policy as unknown as Record<string, unknown>, key) || undefined;
   }
 }

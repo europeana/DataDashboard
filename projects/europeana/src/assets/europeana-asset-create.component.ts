@@ -1,25 +1,19 @@
-import { Component, inject } from '@angular/core';
-import { ReactiveFormsModule } from '@angular/forms';
-import {
-  AlertComponent,
-  DataAddressFormComponent,
-  JsonObjectInputComponent,
-} from '@eclipse-edc/dashboard-core';
-import { NgClass } from '@angular/common';
-import { AssetCreateComponent } from '@eclipse-edc/dashboard-core/assets';
-import {
-  AssetInput,
-  compact,
-  DataAddress,
-} from '@think-it-labs/edc-connector-client';
+import { Component, EventEmitter, Input, OnChanges, Output, inject } from '@angular/core';
 import { JsonValue } from '@angular-devkit/core';
-import { dcatFormFields, dcatOwnedKeys, EuropeanaDcatResourcePropertiesComponent } from '../dcat';
+import { FormBuilder, FormGroup, ReactiveFormsModule } from '@angular/forms';
+import { NgClass } from '@angular/common';
+import { AlertComponent, DataAddressFormComponent, JsonObjectInputComponent, } from '@eclipse-edc/dashboard-core';
+import {
+  Asset as DspAsset,
+  AssetDistribution,
+  AssetInput as DspAssetInput,
+  DataAddress,
+  EdcConnectorClientError,
+  IdResponse,
+} from '@europeana/dsp-connector-client';
+import { dcatFormFields, dcatOwnedKeys, EuropeanaDcatResourcePropertiesComponent, EuropeanaDcatDistributionsComponent } from '../dcat';
 import { optionalLocalValue } from '../jsonld/optional-local-value';
 import { EuropeanaAssetService } from './europeana-asset.service';
-
-type DataAddressWithProperties = DataAddress & {
-  properties?: Record<string, JsonValue>;
-};
 
 @Component({
   selector: 'europeana-asset-create',
@@ -30,188 +24,310 @@ type DataAddressWithProperties = DataAddress & {
     NgClass,
     JsonObjectInputComponent,
     DataAddressFormComponent,
+    EuropeanaDcatDistributionsComponent,
     EuropeanaDcatResourcePropertiesComponent,
   ],
   templateUrl: './europeana-asset-create.component.html',
   styleUrl: '../../../dashboard-core/assets/src/asset-create/asset-create.component.css',
 })
-export class EuropeanaAssetCreateComponent extends AssetCreateComponent {
+export class EuropeanaAssetCreateComponent implements OnChanges {
   private readonly europeanaAssetService = inject(EuropeanaAssetService);
+  private readonly formBuilder = inject(FormBuilder);
+
+  @Input() asset?: DspAsset;
+  @Output() created = new EventEmitter<IdResponse>();
+  @Output() updated = new EventEmitter<void>();
 
   /** Keys for Resource common fields — resolved from DCAT_FORM_FIELDS catalog in the template. */
   readonly resourceFieldKeys = ['title', 'description', 'publisher'] as const;
 
-  /** Prepended to free-form Distribution keys (e.g. `1.title` → `distribution.1.title`). */
-  readonly distributionKeyPrefix = 'distribution.';
+  mode: 'create' | 'update' = 'create';
+  errorMsg = '';
 
-  /** dataAddress.properties — same free-form UX as Properties. */
-  dataAddressProperties: Record<string, JsonValue> = {};
+  readonly propertiesExcludeKeys: string[] = [
+    '@context',
+    'id',
+    'name',
+    'contenttype',
+    'distribution',
+    'issued',
+    'modified',
+    ...dcatOwnedKeys(dcatFormFields(...this.resourceFieldKeys)),
+  ];
 
-  get propertiesExcludeKeys(): string[] {
-    return [
-      '@context',
-      'id',
-      'name',
-      'contenttype',
-      ...dcatOwnedKeys(dcatFormFields(...this.resourceFieldKeys)),
-    ];
+  readonly privateExcludeKeys = ['@context'];
+
+  /** Bound ONCE as @Input() to child editors — never mutated by child change events (prevents CD loops). */
+  initialProperties: Record<string, JsonValue> = {};
+  initialPrivateProperties: Record<string, JsonValue> = {};
+  dataAddress?: DataAddress;
+  distributions: AssetDistribution[] = [];
+
+  /** Latest snapshots emitted by child editors — merged only on submit. */
+  private latestResourceProperties: Record<string, JsonValue> = {};
+  private latestJsonObjectProperties: Record<string, JsonValue> = {};
+  private latestPrivateProperties: Record<string, JsonValue> = {};
+  private latestFormDataAddress?: DataAddress;
+
+  assetForm: FormGroup = this.formBuilder.group({
+    id: [''],
+    name: [''],
+    contenttype: [''],
+    issued: [''],
+    modified: [''],
+  });
+
+  async ngOnChanges(): Promise<void> {
+    if (this.asset) {
+      this.mode = 'update';
+      await this.updateAssetAndSyncForm();
+    }
   }
 
-  override get formTitle(): string {
+  get formTitle(): string {
     if (!this.asset) {
       return 'Asset';
     }
-    return this.readTitleProp('name') ?? this.readTitleProp('title') ?? this.asset.id;
+    return (
+      this.readTitleProp('name') ??
+      this.readTitleProp('title') ??
+      this.asset['@id'] ??
+      this.asset.id ??
+      'Asset'
+    );
+  }
+
+  onResourcePropertiesChange(updated: Record<string, JsonValue>): void {
+    this.latestResourceProperties = updated ?? {};
+  }
+
+  onJsonObjectPropertiesChange(updated: Record<string, JsonValue>): void {
+    this.latestJsonObjectProperties = updated ?? {};
+  }
+
+  onPrivatePropertiesChange(updated: Record<string, JsonValue>): void {
+    this.latestPrivateProperties = updated ?? {};
+  }
+
+  onDataAddressChange(address: DataAddress): void {
+    this.latestFormDataAddress = address;
+  }
+
+  createAsset(): void {
+    if (!this.assetForm.valid) {
+      console.error('Create asset called with invalid form');
+      return;
+    }
+
+    const assetInput = this.createAssetInput();
+
+    if (this.mode === 'create') {
+      this.europeanaAssetService
+        .createAsset(assetInput)
+        .then((idResponse: IdResponse) => this.created.emit(idResponse))
+        .catch((err: EdcConnectorClientError | Error) => (this.errorMsg = err.message));
+    } else if (this.mode === 'update') {
+      this.europeanaAssetService
+        .updateAsset(assetInput)
+        .then(() => this.updated.emit())
+        .catch((err: EdcConnectorClientError | Error) => (this.errorMsg = err.message));
+    }
+  }
+
+  private async updateAssetAndSyncForm(): Promise<void> {
+    const assetId = this.asset?.id ?? this.asset?.['@id'];
+    const compactedProps = await this.europeanaAssetService.compactForForm(this.asset!.properties);
+    const compactedPrivate = await this.europeanaAssetService.compactForForm(this.asset!.privateProperties);
+    const compactedAddress = this.asset!.dataAddress
+      ? await this.europeanaAssetService.compactNode<DataAddress>(this.asset!.dataAddress)
+      : undefined;
+
+    // Set initial inputs ONCE
+    this.initialProperties = compactedProps;
+    this.initialPrivateProperties = compactedPrivate;
+    this.dataAddress = compactedAddress;
+
+    // Seed latest state so submitting without editing preserves all loaded values
+    this.latestResourceProperties = { ...compactedProps };
+    this.latestJsonObjectProperties = { ...compactedProps };
+    this.latestPrivateProperties = { ...compactedPrivate };
+    this.latestFormDataAddress = compactedAddress;
+
+    // Load pre-existing distributions from inline asset OR raw GET /v3/assets/{id}
+    let rawDistributions =
+      this.extractRawDistributions(this.asset) ?? this.extractRawDistributions(this.asset?.properties);
+    const hasInline = Array.isArray(rawDistributions) ? rawDistributions.length > 0 : !!rawDistributions;
+    if (!hasInline && assetId) {
+      try {
+        const dspAsset = await this.europeanaAssetService.getDspAsset(assetId);
+        rawDistributions =
+          this.extractRawDistributions(dspAsset) ?? this.extractRawDistributions(dspAsset.properties);
+      } catch (err) {
+        console.error('Failed to fetch DSP asset for distributions:', err);
+        rawDistributions = undefined;
+      }
+    }
+
+    const distArray = Array.isArray(rawDistributions)
+      ? rawDistributions
+      : rawDistributions
+        ? [rawDistributions]
+        : [];
+
+    this.distributions = await Promise.all(
+      distArray.map(async dist => {
+        const record = dist as Record<string, unknown>;
+        const distProps = record['properties']
+          ? await this.europeanaAssetService.compactForForm(record['properties'])
+          : {};
+        const distAddr = record['dataAddress']
+          ? await this.europeanaAssetService.compactNode<DataAddress>(record['dataAddress'])
+          : undefined;
+        const rootIssued = this.readDateField(record, {}, 'issued');
+
+        return this.normalizeDistribution(
+          {
+            '@id': (record['@id'] as string) ?? (record['id'] as string) ?? '',
+            properties: distProps,
+            ...(rootIssued ? { issued: rootIssued } : {}),
+            ...(distAddr ? { dataAddress: distAddr } : {}),
+          },
+          record,
+        );
+      }),
+    );
+
+    const assetRecord = this.asset as unknown as Record<string, unknown>;
+    this.assetForm.patchValue({
+      id: assetId ?? '',
+      name: compactedProps['name'] ?? '',
+      contenttype: compactedProps['contenttype'] ?? '',
+      issued: this.readDateField(assetRecord, compactedProps, 'issued') ?? '',
+      modified: this.readDateField(assetRecord, compactedProps, 'modified') ?? '',
+    });
+  }
+
+  private extractRawDistributions(source: unknown): unknown {
+    if (!source || typeof source !== 'object') {
+      return undefined;
+    }
+    const obj = source as Record<string, unknown>;
+    const edcKey       = 'https://w3id.org/edc/v0.0.1/ns/distribution';
+    const dcatSlashKey = 'https://www.w3.org/ns/dcat/distribution';
+    const dcatHashKey  = 'http://www.w3.org/ns/dcat#distribution';
+
+    return (
+      obj['distribution'] ??
+      obj['dcat:distribution'] ??
+      obj[edcKey] ??
+      obj[dcatSlashKey] ??
+      obj[dcatHashKey]
+    );
+  }
+
+  private createAssetInput(): DspAssetInput {
+    const owned = new Set(this.propertiesExcludeKeys.map(k => k.toLowerCase()));
+    const preservedOwned = Object.fromEntries(
+      Object.entries(this.latestResourceProperties).filter(([k]) => owned.has(k.toLowerCase())),
+    );
+
+    const address = this.withDataAddressType(this.latestFormDataAddress ?? this.dataAddress);
+
+    const asset: DspAssetInput = {
+      '@type': 'Asset',
+      ...(address ? { dataAddress: address } : {}),
+      properties: {
+        ...preservedOwned,
+        ...this.latestJsonObjectProperties,
+      },
+      privateProperties: { ...this.latestPrivateProperties },
+    };
+
+    const id = this.assetForm.value.id || this.asset?.['@id'] || this.asset?.id;
+    if (id) {
+      asset['@id'] = id;
+    }
+
+    const issued = this.assetForm.value.issued?.trim();
+    if (issued) {
+      (asset as unknown as Record<string, unknown>)['issued'] = issued;
+    }
+
+    const modified = this.assetForm.value.modified?.trim();
+    if (modified) {
+      (asset as unknown as Record<string, unknown>)['modified'] = modified;
+    }
+
+    if (this.assetForm.value.name) {
+      asset.properties['name'] = this.assetForm.value.name;
+    }
+
+    if (this.assetForm.value.contenttype) {
+      asset.properties['contenttype'] = this.assetForm.value.contenttype;
+    }
+
+    if (this.distributions.length > 0 || this.mode === 'update') {
+      asset.distribution = this.distributions.map(dist =>
+        this.normalizeDistribution(dist, dist as unknown as Record<string, unknown>),
+      );
+    }
+
+    return asset;
+  }
+
+  private normalizeDistribution(
+    dist: Partial<AssetDistribution>,
+    rawRecord?: Record<string, unknown>,
+  ): AssetDistribution {
+    const props: Record<string, JsonValue> = { ...((dist.properties ?? {}) as Record<string, JsonValue>) };
+
+    const rootModified = rawRecord ? this.readDateField(rawRecord, {}, 'modified') : '';
+    if (rootModified && !props['modified']) {
+      props['modified'] = rootModified;
+    }
+
+    if (typeof props['byteSize'] === 'string' && props['byteSize'].trim() !== '') {
+      const parsed = Number(props['byteSize']);
+      if (!Number.isNaN(parsed)) {
+        props['byteSize'] = parsed;
+      }
+    }
+
+    const address = this.withDataAddressType(dist.dataAddress);
+    const issued = (dist as Record<string, unknown>)['issued'];
+
+    return {
+      '@type': 'Distribution',
+      ...(dist['@id'] ? { '@id': dist['@id'] } : {}),
+      properties: props,
+      ...(typeof issued === 'string' && issued ? { issued } : {}),
+      ...(address ? { dataAddress: address } : {}),
+    } as AssetDistribution;
+  }
+
+  private withDataAddressType(address?: DataAddress): DataAddress | undefined {
+    return address?.type ? ({ '@type': 'DataAddress', ...address } as DataAddress) : undefined;
   }
 
   private readTitleProp(key: string): string | undefined {
-    const fromProperties = this.asset?.properties?.optionalValue<string>('edc', key);
-    if (typeof fromProperties === 'string' && fromProperties.trim()) {
-      return fromProperties.trim();
-    }
-    const fromCompact = this.properties[key];
+    const fromCompact = this.initialProperties[key];
     if (typeof fromCompact === 'string' && fromCompact.trim()) {
       return fromCompact.trim();
     }
     return optionalLocalValue(this.asset?.properties as Record<string, unknown> | undefined, key);
   }
 
-  protected override async updateAssetAndSyncForm() {
-    this.properties = await this.europeanaAssetService.compactForForm(this.asset!.properties);
-    this.privateProperties = await this.europeanaAssetService.compactForForm(
-      this.asset!.privateProperties,
-    );
-    const compactedAddress = (await compact(this.asset!.dataAddress)) as unknown as DataAddressWithProperties;
-
-    // Load distributions before wiring dataAddress (type form may re-emit and clear them).
-    this.dataAddressProperties = this.ensureDistributionKeys(
-      await this.loadDataAddressProperties(compactedAddress),
-    );
-    this.dataAddress = this.withDataAddressProperties(compactedAddress, this.dataAddressProperties);
-
-    this.assetForm.get('id')?.setValue(this.asset!.id);
-    this.assetForm.get('name')?.setValue(this.properties['name']);
-    this.assetForm.get('contenttype')?.setValue(this.properties['contenttype']);
+  private readDateField(
+    source: Record<string, unknown> | undefined,
+    compacted: Record<string, JsonValue>,
+    key: 'issued' | 'modified',
+  ): string {
+    const fromSource = optionalLocalValue(source, key);
+    if (fromSource) {
+      return fromSource;
+    }
+    const fromCompacted = compacted[key];
+    return typeof fromCompacted === 'string' && fromCompacted.trim() ? fromCompacted.trim() : '';
   }
 
-  onDataAddressChange(address: DataAddress): void {
-    this.dataAddress = this.withDataAddressProperties(address, this.dataAddressProperties);
-  }
-
-  onDataAddressPropertiesChange(properties: Record<string, JsonValue>): void {
-    this.dataAddressProperties = this.ensureDistributionKeys(properties ?? {});
-    if (this.dataAddress) {
-      this.dataAddress = this.withDataAddressProperties(this.dataAddress, this.dataAddressProperties);
-    }
-  }
-
-  protected override createAssetInput(): AssetInput {
-    const asset = super.createAssetInput();
-    const properties = this.ensureDistributionKeys(this.dataAddressProperties);
-    this.dataAddressProperties = properties;
-    asset.dataAddress = this.withDataAddressProperties(asset.dataAddress, properties);
-    return asset;
-  }
-
-  /**
-   * Ensures Distribution box keys use the `distribution.` prefix.
-   * Leaves `format` and already-prefixed keys unchanged.
-   */
-  private ensureDistributionKeys(properties: Record<string, JsonValue>): Record<string, JsonValue> {
-    const prefix = this.distributionKeyPrefix;
-    return Object.fromEntries(
-      Object.entries(properties).map(([key, value]) => {
-        const lower = key.toLowerCase();
-        if (lower === 'format' || lower.startsWith(prefix.toLowerCase())) {
-          return [key, value];
-        }
-        return [`${prefix}${key}`, value];
-      }),
-    );
-  }
-
-  private withDataAddressProperties(
-    address: DataAddress,
-    properties: Record<string, JsonValue>,
-  ): DataAddressWithProperties {
-    // Drop flat distribution leftovers from the address so only nested `properties` carries them.
-    const cleaned = { ...(address as Record<string, unknown>) };
-    delete cleaned['properties'];
-    for (const key of Object.keys(cleaned)) {
-      if (this.isStoredAddressPropertyKey(this.toLocalAddressKey(key))) {
-        delete cleaned[key];
-      }
-    }
-
-    const ensured = this.ensureDistributionKeys(properties);
-    const next: DataAddressWithProperties = {
-      ...(cleaned as DataAddress),
-      properties: ensured,
-    };
-    if (!ensured || Object.keys(ensured).length === 0) {
-      delete next.properties;
-    }
-    return next;
-  }
-
-  /**
-   * Collect dataAddress.properties for the Distributions box.
-   * EDC may return them nested under `edc:properties`, nested after compact,
-   * or flattened onto the address (e.g. `…/ns/distribution.1.title` or bare `3.title`).
-   */
-  private async loadDataAddressProperties(
-    compactedAddress: DataAddressWithProperties,
-  ): Promise<Record<string, JsonValue>> {
-    const collected: Record<string, JsonValue> = {};
-
-    // 1) Expanded asset: edc:properties
-    const rawAddress = this.asset?.dataAddress;
-    if (rawAddress) {
-      try {
-        const nested = rawAddress.nested('edc', 'properties');
-        Object.assign(collected, await this.europeanaAssetService.compactForForm(nested));
-      } catch {
-        // no nested properties
-      }
-    }
-
-    // 2) Compacted nested properties
-    const nested = compactedAddress.properties;
-    if (nested && typeof nested === 'object' && !Array.isArray(nested)) {
-      Object.assign(collected, await this.europeanaAssetService.compactForForm(nested as never));
-    }
-
-    // 3) Flat keys on the compacted address (distribution.* / N.* / format)
-    for (const [key, value] of Object.entries(compactedAddress as Record<string, JsonValue>)) {
-      const local = this.toLocalAddressKey(key);
-      if (this.isStoredAddressPropertyKey(local) && value !== undefined && value !== null) {
-        collected[local] = value;
-      }
-    }
-
-    return Object.fromEntries(
-      Object.entries(collected).map(([key, value]) => [this.toLocalAddressKey(key), value]),
-    );
-  }
-
-  private toLocalAddressKey(key: string): string {
-    const edcVocab = 'https://w3id.org/edc/v0.0.1/ns/';
-    if (key.startsWith(edcVocab)) {
-      return key.slice(edcVocab.length);
-    }
-    if (key.startsWith('edc:')) {
-      return key.slice(4);
-    }
-    return key;
-  }
-
-  /** Keys that belong in the Distributions free-form box (not type / JSON-LD meta). */
-  private isStoredAddressPropertyKey(key: string): boolean {
-    const lower = key.toLowerCase();
-    if (['@context', '@id', '@type', 'type', 'properties'].includes(lower)) {
-      return false;
-    }
-    // Prefixed, bare index keys from older saves (`3.title`), or format
-    return lower.startsWith('distribution.') || lower === 'format' || /^\d+\./.test(key);
-  }
 }
